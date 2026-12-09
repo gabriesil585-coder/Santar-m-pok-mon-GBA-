@@ -10,7 +10,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container:
-      image: devkitpro/devkitarm:20241104
+      image: devkitpro/devkitarm:latest
 
     env:
       DEVKITPRO: /opt/devkitpro
@@ -45,3 +45,4 @@ jobs:
           name: Pokemon-Legado-Santarem-GBA
           path: source_project/**/*.gba
           if-no-files-found: error
+      

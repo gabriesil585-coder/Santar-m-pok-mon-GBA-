@@ -1,10 +1,12 @@
 
+
 name: Build Pokemon Legado Santarem
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
@@ -30,14 +32,20 @@ jobs:
           mkdir -p source_project
           unzip -q LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo.zip -d source_project
 
-      - name: Compilar ROM
-        run: |
           FILE=$(find source_project -name Makefile -print -quit)
           test -n "$FILE"
           DIR=$(dirname "$FILE")
+
+          sed -i 's/-std=c11/-std=gnu11/g' "$DIR/Makefile"
+          sed -i '/#include <gba.h>/a #include <gba_console.h>' "$DIR/src/main.c"
+
+      - name: Compilar ROM
+        run: |
+          FILE=$(find source_project -name Makefile -print -quit)
+          DIR=$(dirname "$FILE")
           make -C "$DIR" clean
           make -C "$DIR"
-          find "$DIR" -name '*.gba' -print
+          find source_project -name '*.gba' -print
 
       - name: Salvar ROM
         uses: actions/upload-artifact@v4
@@ -45,4 +53,3 @@ jobs:
           name: Pokemon-Legado-Santarem-GBA
           path: source_project/**/*.gba
           if-no-files-found: error
-      

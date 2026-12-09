@@ -1,0 +1,27 @@
+name: Compilar ROM GBA
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extrair o projeto
+        run: |
+          apt-get update -qq && apt-get install -y -qq unzip
+          unzip -o LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo.zip
+      - name: Compilar
+        working-directory: LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo
+        env:
+          LIBGBA: /opt/devkitpro/libgba
+        run: |
+          make clean
+          make
+      - name: Guardar a ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: rom-gba
+          path: "LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo/*.gba"

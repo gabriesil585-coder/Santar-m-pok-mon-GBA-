@@ -1,0 +1,40 @@
+
+name: Build Pokemon Legado Santarem
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:20241104
+
+    steps:
+      - name: Baixar codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar projeto
+        run: |
+          if [ -f LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo.zip ]; then
+            mkdir -p source_project
+            unzip -q LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo.zip -d source_project
+          fi
+
+      - name: Compilar ROM
+        run: |
+          FILE=$(find . -name Makefile -not -path './.git/*' -print -quit)
+          test -n "$FILE"
+          DIR=$(dirname "$FILE")
+          make -C "$DIR" clean || true
+          make -C "$DIR"
+          find "$DIR" -name '*.gba' -print
+
+      - name: Salvar ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pokemon-Legado-Santarem-GBA
+          path: '**/*.gba'
+          if-no-files-found: error
+  

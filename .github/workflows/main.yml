@@ -40,6 +40,9 @@ jobs:
           sed -i '/#include <gba.h>/a #include <gba_console.h>' "$DIR/src/main.c"
           python3 - <<'PY'
           from pathlib import Path
+      - name: Compilar ROM
+                python3 - <<'PY'
+          from pathlib import Path
 
           p = next(Path("source_project").rglob("src/main.c"))
           s = p.read_text()
@@ -48,7 +51,6 @@ jobs:
 
           print("Correcao aplicada!")
           PY
-      - name: Compilar ROM
         run: |
           FILE=$(find source_project -name Makefile -print -quit)
           DIR=$(dirname "$FILE")

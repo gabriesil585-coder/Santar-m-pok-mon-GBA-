@@ -54,18 +54,3 @@ jobs:
           path: source_project/**/*.gba
           if-no-files-found: error
           
-          python3 - <<'PY'
-          from pathlib import Path
-
-          p = next(Path("source_project").rglob("src/main.c"))
-          s = p.read_text()
-
-          s = s.replace(
-              "consoleClear();",
-              'iprintf("\\x1b[2J\\x1b[1;1H");'
-          )
-
-          p.write_text(s)
-          print("Correcao consoleClear aplicada:", p)
-          PY
-          

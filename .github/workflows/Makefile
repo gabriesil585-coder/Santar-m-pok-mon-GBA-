@@ -1,47 +1,33 @@
-# POKEMON LEGADO DE SANTAREM GBA V1.5
+PROJECT		:=	Legado_de_Santarem
+VERSION		:=	V1.5
 
-TARGET := LEGADO_DE_SANTAREM_GBA_V1_5
+ARCH		:=	-mthumb -mthumb-interwork
 
-BUILD := build
-SOURCES := src
+CFLAGS		:=	$(ARCH) -Wall -O2
+ASFLAGS		:=	$(ARCH)
+LDFLAGS		:=	$(ARCH) -Wl,--gc-sections
 
-DEVKITPRO := /opt/devkitpro
-DEVKITARM := $(DEVKITPRO)/devkitARM
-LIBGBA := $(DEVKITPRO)/libgba
+OFILES		:=	src/main.o
 
-CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
-OBJCOPY := $(DEVKITARM)/bin/arm-none-eabi-objcopy
+include $(DEVKITARM)/gba_rules
 
-LIBGBA_A := $(shell find /opt/devkitpro -name libgba.a -type f -print -quit)
+LIBGBA		:=	$(DEVKITARM)/libgba/lib
 
-CFILES := $(wildcard $(SOURCES)/*.c)
-OFILES := $(patsubst $(SOURCES)/%.c,$(BUILD)/%.o,$(CFILES))
+all: $(PROJECT)_$(VERSION).gba
 
-ARCH := -mthumb -mthumb-interwork -mcpu=arm7tdmi -mtune=arm7tdmi
+$(PROJECT)_$(VERSION).gba : $(PROJECT).elf
+	@echo "Empacotando ROM..."
+	$(OBJCOPY) -v -O binary $< $@
+	$(GBAFIX) $@ -t"LEGADO SANTARÉM" -cBSAS
 
-CFLAGS := -O2 -Wall -Wextra -std=gnu11 $(ARCH) -ffunction-sections -fdata-sections -I$(LIBGBA)/include
+$(PROJECT).elf : $(OFILES)
+	@echo "Linkando..."
+	$(CC) $(LDFLAGS) $(OFILES) -o $@ -lgba
 
-LDFLAGS := $(ARCH) -specs=gba.specs -Wl,--gc-sections
-
-.PHONY: all clean check
-
-all: check $(TARGET).gba
-
-check:
-	@test -x "$(CC)" || (echo "ERRO: compilador nao encontrado"; exit 1)
-	@test -n "$(LIBGBA_A)" || (echo "ERRO: libgba.a nao encontrada"; exit 1)
-	@test -f "$(LIBGBA_A)" || (echo "ERRO: biblioteca invalida"; exit 1)
-	@echo "LIBGBA encontrada: $(LIBGBA_A)"
-
-$(BUILD)/%.o: $(SOURCES)/%.c
-	@mkdir -p $(BUILD)
+%.o : %.c
+	@echo "Compilando $<..."
 	$(CC) $(CFLAGS) -c $< -o $@
 
-$(TARGET).elf: $(OFILES)
-	$(CC) $(LDFLAGS) -o $@ $^ "$(LIBGBA_A)"
-
-$(TARGET).gba: $(TARGET).elf
-	$(OBJCOPY) -O binary $< $@
-
 clean:
-	rm -rf $(BUILD) *.elf *.gba
+	@echo "Limpando..."
+	rm -f $(OFILES) $(PROJECT).elf $(PROJECT)_$(VERSION).gba

@@ -1,5 +1,5 @@
 
-name: Build Pokemon Legado de Santarem GBA
+name: Legado de Santarem GBA V1.5
 
 on:
   push:
@@ -10,32 +10,36 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-latest
+
+    container:
+      image: devkitpro/devkitarm:latest
 
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
 
-      - name: Install tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
-
       - name: Build ROM
+        working-directory: LEGADO_DE_SANTAREM_GBA
         run: |
-          make clean || true
+          echo "Verificando Makefile..."
+          test -f Makefile
           make
 
-      - name: Find ROM
+      - name: Locate ROM
         run: |
-          find . -type f -iname "*.gba"
+          mkdir -p output
+          ROM=$(find LEGADO_DE_SANTAREM_GBA -type f -iname "*.gba" -print -quit)
+          if [ -z "$ROM" ]; then
+            echo "ERRO: nenhuma ROM GBA foi encontrada."
+            exit 1
+          fi
+          cp "$ROM" output/LEGADO_DE_SANTAREM_GBA_V1_5.gba
 
-      - name: Upload build files
+      - name: Upload ROM
         uses: actions/upload-artifact@v4
         with:
-          name: Legado-de-Santarem-GBA
-          path: |
-            **/*.gba
-            **/*.elf
-            **/*.map
+          name: LEGADO_DE_SANTAREM_GBA_V1_5
+          path: output/LEGADO_DE_SANTAREM_GBA_V1_5.gba
           if-no-files-found: error
+          

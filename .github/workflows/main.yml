@@ -1,49 +1,40 @@
 
-# POKEMON LEGADO DE SANTAREM GBA V1.5
+name: Build Pokémon Legado de Santarém GBA
 
-TARGET := LEGADO_DE_SANTAREM_GBA_V1_5
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
 
-BUILD := build
-SOURCES := src
+jobs:
+  build:
+    runs-on: ubuntu-22.04
 
-DEVKITPRO := /opt/devkitpro
-DEVKITARM := $(DEVKITPRO)/devkitARM
-LIBGBA := $(DEVKITPRO)/libgba
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
 
-CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
-OBJCOPY := $(DEVKITARM)/bin/arm-none-eabi-objcopy
+      - name: Instalar ferramentas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential gcc-arm-none-eabi binutils-arm-none-eabi libnewlib-arm-none-eabi
 
-LIBGBA_A := $(shell find /opt/devkitpro -name libgba.a -type f -print -quit)
+      - name: Compilar projeto
+        run: |
+          make clean || true
+          make
 
-CFILES := $(wildcard $(SOURCES)/*.c)
-OFILES := $(patsubst $(SOURCES)/%.c,$(BUILD)/%.o,$(CFILES))
+      - name: Localizar ROM
+        run: |
+          find . -type f -iname "*.gba"
 
-ARCH := -mthumb -mthumb-interwork -mcpu=arm7tdmi -mtune=arm7tdmi
-
-CFLAGS := -O2 -Wall -Wextra -std=gnu11 $(ARCH) -ffunction-sections -fdata-sections -I$(LIBGBA)/include
-
-LDFLAGS := $(ARCH) -specs=gba.specs -Wl,--gc-sections
-
-.PHONY: all clean check
-
-all: check $(TARGET).gba
-
-check:
-	@test -x "$(CC)" || (echo "ERRO: compilador nao encontrado"; exit 1)
-	@test -n "$(LIBGBA_A)" || (echo "ERRO: libgba.a nao encontrada"; exit 1)
-	@test -f "$(LIBGBA_A)" || (echo "ERRO: biblioteca invalida"; exit 1)
-	@echo "LIBGBA encontrada: $(LIBGBA_A)"
-
-$(BUILD)/%.o: $(SOURCES)/%.c
-	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-$(TARGET).elf: $(OFILES)
-	$(CC) $(LDFLAGS) -o $@ $^ "$(LIBGBA_A)"
-
-$(TARGET).gba: $(TARGET).elf
-	$(OBJCOPY) -O binary $< $@
-
-clean:
-	rm -rf $(BUILD) *.elf *.gba
-	
+      - name: Salvar arquivos compilados
+        uses: actions/upload-artifact@v4
+        with:
+          name: Legado-de-Santarem-GBA
+          path: |
+            **/*.gba
+            **/*.elf
+            **/*.map
+          if-no-files-found: error
+		  

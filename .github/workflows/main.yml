@@ -1,26 +1,20 @@
-
 name: Pokemon Legado Santarem GBA
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 jobs:
   build:
     name: Compilar ROM GBA
     runs-on: ubuntu-latest
-
     container:
       image: devkitpro/devkitarm:latest
-
     env:
       DEVKITPRO: /opt/devkitpro
       DEVKITARM: /opt/devkitpro/devkitARM
       LIBGBA: /opt/devkitpro/libgba
-      PATH: /opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-
     steps:
       - name: Baixar projeto
         uses: actions/checkout@v4
@@ -28,67 +22,31 @@ jobs:
       - name: Verificar ferramentas GBA
         run: |
           set -eux
-
-          arm-none-eabi-gcc --version
-
-          test -f "$DEVKITARM/gba_rules"
+          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
           test -f "$LIBGBA/lib/libgba.a"
-
-          command -v gbafix
-          command -v make
-          command -v unzip
+          test -f "$DEVKITARM/gba_rules"
 
       - name: Preparar fontes
         run: |
           set -eux
-
-          test -f LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip
-
           mkdir -p source_project
-
-          unzip -q LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip \
-            -d source_project
-
-          MAKEFILE=$(find source_project -name Makefile -print -quit)
-
-          if [ -z "$MAKEFILE" ]; then
-            echo "ERRO: Makefile nao encontrado"
-            find source_project -maxdepth 4 -type f
-            exit 1
-          fi
-
-          PROJECT_DIR=$(dirname "$MAKEFILE")
-
+          unzip -q LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip -d source_project
+          MAKEFILE="$(find source_project -name Makefile -print -quit)"
+          test -n "$MAKEFILE"
+          PROJECT_DIR="$(dirname "$MAKEFILE")"
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Projeto encontrado em $PROJECT_DIR"
-
-      - name: Compilar jogo
+      - name: Compilar ROM
         id: compile
         run: |
           set -eux
-
+          make -C "$PROJECT_DIR" clean
           make -C "$PROJECT_DIR"
-
-          ROM=$(find "$PROJECT_DIR" -type f \
-            -name '*.gba' -print -quit)
-
-          if [ -z "$ROM" ]; then
-            echo "ERRO: ROM GBA nao foi criada"
-            find "$PROJECT_DIR" -maxdepth 4 -type f
-            exit 1
-          fi
-
-          if [ ! -s "$ROM" ]; then
-            echo "ERRO: ROM vazia"
-            exit 1
-          fi
-
+          ROM="$(find "$PROJECT_DIR" -maxdepth 1 -type f -name '*.gba' -print -quit)"
+          test -n "$ROM"
+          test -s "$ROM"
           echo "rom_path=$ROM" >> "$GITHUB_OUTPUT"
-
-          echo "ROM criada:"
           ls -lh "$ROM"
-
           sha256sum "$ROM"
 
       - name: Publicar ROM

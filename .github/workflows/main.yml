@@ -1,5 +1,5 @@
 
-name: Build Pokemon Legado Santarem GBA
+name: Pokemon Legado Santarem GBA
 
 on:
   workflow_dispatch:
@@ -9,6 +9,7 @@ on:
 
 jobs:
   build:
+    name: Compilar ROM GBA
     runs-on: ubuntu-latest
 
     container:
@@ -18,90 +19,82 @@ jobs:
       DEVKITPRO: /opt/devkitpro
       DEVKITARM: /opt/devkitpro/devkitARM
       LIBGBA: /opt/devkitpro/libgba
+      PATH: /opt/devkitpro/devkitARM/bin:/opt/devkitpro/tools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
     steps:
-      - name: Checkout do projeto
+      - name: Baixar projeto
         uses: actions/checkout@v4
 
-      - name: Corrigir chaveiro PGP
+      - name: Verificar ferramentas GBA
         run: |
           set -eux
 
-          KEY="BC26F752D25B92CE272E0F44F7FD5492264BB9D0"
+          arm-none-eabi-gcc --version
 
-          dkp-pacman-key --init
+          test -f "$DEVKITARM/gba_rules"
+          test -f "$LIBGBA/lib/libgba.a"
 
-          dkp-pacman-key --recv "$KEY" \
-            --keyserver keyserver.ubuntu.com
-
-          dkp-pacman-key --lsign "$KEY"
-
-          curl -fL \
-            https://pkg.devkitpro.org/devkitpro-keyring.pkg.tar.zst \
-            -o /tmp/devkitpro-keyring.pkg.tar.zst
-
-          dkp-pacman -U --noconfirm \
-            /tmp/devkitpro-keyring.pkg.tar.zst
-
-          dkp-pacman-key --populate devkitpro
-
-      - name: Instalar dependencias GBA
-        run: |
-          set -eux
-
-          dkp-pacman -Sy --noconfirm
-
-          dkp-pacman -S --needed --noconfirm gba-dev
+          command -v gbafix
+          command -v make
+          command -v unzip
 
       - name: Preparar fontes
         run: |
           set -eux
+
+          test -f LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip
 
           mkdir -p source_project
 
           unzip -q LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip \
             -d source_project
 
-          MAKEFILE="$(find source_project -name Makefile -print -quit)"
+          MAKEFILE=$(find source_project -name Makefile -print -quit)
 
-          test -n "$MAKEFILE"
+          if [ -z "$MAKEFILE" ]; then
+            echo "ERRO: Makefile nao encontrado"
+            find source_project -maxdepth 4 -type f
+            exit 1
+          fi
 
-          PROJECT_DIR="$(dirname "$MAKEFILE")"
+          PROJECT_DIR=$(dirname "$MAKEFILE")
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Verificar compilador
+          echo "Projeto encontrado em $PROJECT_DIR"
+
+      - name: Compilar jogo
+        id: compile
         run: |
           set -eux
-
-          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
-
-          test -f "$LIBGBA/lib/libgba.a"
-
-      - name: Compilar ROM
-        run: |
-          set -eux
-
-          make -C "$PROJECT_DIR" clean
 
           make -C "$PROJECT_DIR"
 
-          ROM="$(find "$PROJECT_DIR" -maxdepth 1 \
-            -name '*.gba' -print -quit)"
+          ROM=$(find "$PROJECT_DIR" -type f \
+            -name '*.gba' -print -quit)
 
-          test -n "$ROM"
+          if [ -z "$ROM" ]; then
+            echo "ERRO: ROM GBA nao foi criada"
+            find "$PROJECT_DIR" -maxdepth 4 -type f
+            exit 1
+          fi
 
-          test -s "$ROM"
+          if [ ! -s "$ROM" ]; then
+            echo "ERRO: ROM vazia"
+            exit 1
+          fi
 
-          echo "ROM encontrada: $ROM"
+          echo "rom_path=$ROM" >> "$GITHUB_OUTPUT"
 
+          echo "ROM criada:"
           ls -lh "$ROM"
 
-          echo "ROM_PATH=$ROM" >> "$GITHUB_ENV"
+          sha256sum "$ROM"
 
       - name: Publicar ROM
         uses: actions/upload-artifact@v4
         with:
           name: POKEMON-LEGADO-SANTAREM-GBA
-          path: ${{ env.ROM_PATH }}
+          path: ${{ steps.compile.outputs.rom_path }}
           if-no-files-found: error
+          retention-days: 30

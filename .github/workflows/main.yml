@@ -1,58 +1,54 @@
-name: Pokemon Legado Santarem GBA
 
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main ]
+# Pokemon Legado de Santarem GBA
+TARGET := LEGADO_DE_SANTAREM_GBA_V1_5
 
-jobs:
-  build:
-    name: Compilar ROM GBA
-    runs-on: ubuntu-latest
-    container:
-      image: devkitpro/devkitarm:latest
-    env:
-      DEVKITPRO: /opt/devkitpro
-      DEVKITARM: /opt/devkitpro/devkitARM
-      LIBGBA: /opt/devkitpro/libgba
-    steps:
-      - name: Baixar projeto
-        uses: actions/checkout@v4
+BUILD := build
+SOURCES := src
 
-      - name: Verificar ferramentas GBA
-        run: |
-          set -eux
-          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
-          test -f "$LIBGBA/lib/libgba.a"
-          test -f "$DEVKITARM/gba_rules"
+CFILES := $(foreach dir,$(SOURCES),$(wildcard $(dir)/*.c))
+OFILES := $(CFILES:%.c=$(BUILD)/%.o)
 
-      - name: Preparar fontes
-        run: |
-          set -eux
-          mkdir -p source_project
-          unzip -q LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip -d source_project
-          MAKEFILE="$(find source_project -name Makefile -print -quit)"
-          test -n "$MAKEFILE"
-          PROJECT_DIR="$(dirname "$MAKEFILE")"
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+DEVKITPRO ?= /opt/devkitpro
+DEVKITARM ?= $(DEVKITPRO)/devkitARM
+LIBGBA ?= $(DEVKITPRO)/libgba
 
-      - name: Compilar ROM
-        id: compile
-        run: |
-          set -eux
-          make -C "$PROJECT_DIR" clean
-          make -C "$PROJECT_DIR"
-          ROM="$(find "$PROJECT_DIR" -maxdepth 1 -type f -name '*.gba' -print -quit)"
-          test -n "$ROM"
-          test -s "$ROM"
-          echo "rom_path=$ROM" >> "$GITHUB_OUTPUT"
-          ls -lh "$ROM"
-          sha256sum "$ROM"
+LIBGBA_A := $(LIBGBA)/lib/libgba.a
 
-      - name: Publicar ROM
-        uses: actions/upload-artifact@v4
-        with:
-          name: POKEMON-LEGADO-SANTAREM-GBA
-          path: ${{ steps.compile.outputs.rom_path }}
-          if-no-files-found: error
-          retention-days: 30
+CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
+OBJCOPY := $(DEVKITARM)/bin/arm-none-eabi-objcopy
+
+ARCH := -mthumb -mthumb-interwork -mcpu=arm7tdmi -mtune=arm7tdmi
+
+CFLAGS := -g -O2 -Wall -Wextra -std=gnu11 \
+ $(ARCH) -ffunction-sections -fdata-sections \
+ -I$(LIBGBA)/include
+
+LDFLAGS := -g $(ARCH) -specs=gba.specs \
+ -Wl,--gc-sections
+
+.PHONY: all clean check
+
+all: check $(TARGET).gba
+
+check:
+	@test -x "$(CC)" || \
+	(echo "ERRO: compilador ARM nao encontrado"; exit 1)
+
+	@test -f "$(LIBGBA_A)" || \
+	(echo "ERRO: libgba.a nao encontrada em $(LIBGBA_A)"; exit 1)
+
+	@echo "Biblioteca GBA encontrada!"
+
+$(TARGET).gba: $(TARGET).elf
+	$(OBJCOPY) -O binary $< $@
+
+$(TARGET).elf: $(OFILES)
+	$(CC) $(LDFLAGS) -o $@ $^ "$(LIBGBA_A)"
+
+$(BUILD)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+clean:
+	rm -rf $(BUILD) *.elf *.gba
+  

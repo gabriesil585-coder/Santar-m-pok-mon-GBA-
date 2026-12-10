@@ -1,16 +1,19 @@
 
-name: Build Pokémon Legado Santarém GBA
+name: Build Pokemon Legado Santarem GBA
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches:
+      - main
 
 jobs:
   build:
     runs-on: ubuntu-latest
+
     container:
       image: devkitpro/devkitarm:latest
+
     env:
       DEVKITPRO: /opt/devkitpro
       DEVKITARM: /opt/devkitpro/devkitARM
@@ -20,39 +23,85 @@ jobs:
       - name: Checkout do projeto
         uses: actions/checkout@v4
 
-      - name: Corrigir acesso ao servidor de pacotes e instalar GBA
+      - name: Corrigir chaveiro PGP
         run: |
           set -eux
-          PACMAN_CONF="/opt/devkitpro/pacman/etc/pacman.conf"
-          test -f "$PACMAN_CONF"
-          sed -i '/^\[options\]/a XferCommand = /usr/bin/curl -L -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36" -o %o %u' "$PACMAN_CONF"
+
+          KEY="BC26F752D25B92CE272E0F44F7FD5492264BB9D0"
+
+          dkp-pacman-key --init
+
+          dkp-pacman-key --recv "$KEY" \
+            --keyserver keyserver.ubuntu.com
+
+          dkp-pacman-key --lsign "$KEY"
+
+          curl -fL \
+            https://pkg.devkitpro.org/devkitpro-keyring.pkg.tar.zst \
+            -o /tmp/devkitpro-keyring.pkg.tar.zst
+
+          dkp-pacman -U --noconfirm \
+            /tmp/devkitpro-keyring.pkg.tar.zst
+
+          dkp-pacman-key --populate devkitpro
+
+      - name: Instalar dependencias GBA
+        run: |
+          set -eux
+
           dkp-pacman -Sy --noconfirm
+
           dkp-pacman -S --needed --noconfirm gba-dev
 
       - name: Preparar fontes
         run: |
           set -eux
+
           mkdir -p source_project
-          unzip -q LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip -d source_project
+
+          unzip -q LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip \
+            -d source_project
+
           MAKEFILE="$(find source_project -name Makefile -print -quit)"
+
           test -n "$MAKEFILE"
+
           PROJECT_DIR="$(dirname "$MAKEFILE")"
+
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Verificar compilador
+        run: |
+          set -eux
+
+          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
+
+          test -f "$LIBGBA/lib/libgba.a"
 
       - name: Compilar ROM
         run: |
           set -eux
-          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
-          test -f "$LIBGBA/lib/libgba.a"
+
           make -C "$PROJECT_DIR" clean
+
           make -C "$PROJECT_DIR"
-          test -s "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba"
-          file "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba" || true
-          ls -lh "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba"
+
+          ROM="$(find "$PROJECT_DIR" -maxdepth 1 \
+            -name '*.gba' -print -quit)"
+
+          test -n "$ROM"
+
+          test -s "$ROM"
+
+          echo "ROM encontrada: $ROM"
+
+          ls -lh "$ROM"
+
+          echo "ROM_PATH=$ROM" >> "$GITHUB_ENV"
 
       - name: Publicar ROM
         uses: actions/upload-artifact@v4
         with:
-          name: LEGADO_DE_SANTAREM_GBA_V1_1
-          path: source_project/**/LEGADO_DE_SANTAREM_GBA_V1_1.gba
+          name: POKEMON-LEGADO-SANTAREM-GBA
+          path: ${{ env.ROM_PATH }}
           if-no-files-found: error

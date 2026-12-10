@@ -1,67 +1,49 @@
-
-
-name: Build Pokemon Legado Santarem
+name: Build Pokémon Legado Santarém GBA
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [ main ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
-
     env:
       DEVKITPRO: /opt/devkitpro
+      DEVKITARM: /opt/devkitpro/devkitARM
       LIBGBA: /opt/devkitpro/libgba
-
     steps:
-      - name: Baixar codigo
+      - name: Checkout do projeto
         uses: actions/checkout@v4
 
-      - name: Instalar libgba
+      - name: Instalar dependências GBA
         run: |
           dkp-pacman -Sy --noconfirm
           dkp-pacman -S --noconfirm gba-dev
 
-      - name: Preparar projeto
+      - name: Preparar fontes
         run: |
+          set -eux
           mkdir -p source_project
-          unzip -q LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo.zip -d source_project
+          unzip -q LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip -d source_project
+          MAKEFILE="$(find source_project -name Makefile -print -quit)"
+          test -n "$MAKEFILE"
+          PROJECT_DIR="$(dirname "$MAKEFILE")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          FILE=$(find source_project -name Makefile -print -quit)
-          test -n "$FILE"
-          DIR=$(dirname "$FILE")
-
-          sed -i 's/-std=c11/-std=gnu11/g' "$DIR/Makefile"
-          sed -i '/#include <gba.h>/a #include <gba_console.h>' "$DIR/src/main.c"
-          python3 - <<'PY'
-          from pathlib import Path
       - name: Compilar ROM
-                python3 - <<'PY'
-          from pathlib import Path
-
-          p = next(Path("source_project").rglob("src/main.c"))
-          s = p.read_text()
-          s = s.replace("consoleClear();", 'iprintf("\\x1b[2J\\x1b[1;1H");')
-          p.write_text(s)
-
-          print("Correcao aplicada!")
-          PY
         run: |
-          FILE=$(find source_project -name Makefile -print -quit)
-          DIR=$(dirname "$FILE")
-          make -C "$DIR" clean
-          make -C "$DIR"
-          find source_project -name '*.gba' -print
+          set -eux
+          make -C "$PROJECT_DIR" clean
+          make -C "$PROJECT_DIR"
+          test -s "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba"
+          ls -lh "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba"
 
-      - name: Salvar ROM
+      - name: Publicar ROM
         uses: actions/upload-artifact@v4
         with:
-          name: Pokemon-Legado-Santarem-GBA
-          path: source_project/**/*.gba
+          name: LEGADO_DE_SANTAREM_GBA_V1_1
+          path: source_project/**/LEGADO_DE_SANTAREM_GBA_V1_1.gba
           if-no-files-found: error
-          

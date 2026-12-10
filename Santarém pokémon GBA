@@ -1,27 +1,58 @@
-name: Compilar ROM GBA
+\
+name: Build Pokémon Legado Santarém GBA
+
 on:
-  push:
   workflow_dispatch:
+  push:
+    branches: [ main ]
+
 jobs:
   build:
     runs-on: ubuntu-latest
     container:
       image: devkitpro/devkitarm:latest
+    env:
+      DEVKITPRO: /opt/devkitpro
+      DEVKITARM: /opt/devkitpro/devkitARM
+      LIBGBA: /opt/devkitpro/libgba
+
     steps:
-      - uses: actions/checkout@v4
-      - name: Extrair o projeto
+      - name: Checkout do projeto
+        uses: actions/checkout@v4
+
+      - name: Corrigir acesso ao servidor de pacotes e instalar GBA
         run: |
-          apt-get update -qq && apt-get install -y -qq unzip
-          unzip -o LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo.zip
-      - name: Compilar
-        working-directory: LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo
-        env:
-          LIBGBA: /opt/devkitpro/libgba
+          set -eux
+          PACMAN_CONF="/opt/devkitpro/pacman/etc/pacman.conf"
+          test -f "$PACMAN_CONF"
+          sed -i '/^\[options\]/a XferCommand = /usr/bin/curl -L -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36" -o %o %u' "$PACMAN_CONF"
+          dkp-pacman -Sy --noconfirm
+          dkp-pacman -S --needed --noconfirm gba-dev
+
+      - name: Preparar fontes
         run: |
-          make clean
-          make
-      - name: Guardar a ROM
+          set -eux
+          mkdir -p source_project
+          unzip -q LEGADO_DE_SANTAREM_GBA_V1_1_GITHUB_ACTIONS.zip -d source_project
+          MAKEFILE="$(find source_project -name Makefile -print -quit)"
+          test -n "$MAKEFILE"
+          PROJECT_DIR="$(dirname "$MAKEFILE")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+      - name: Compilar ROM
+        run: |
+          set -eux
+          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
+          test -f "$LIBGBA/lib/libgba.a"
+          make -C "$PROJECT_DIR" clean
+          make -C "$PROJECT_DIR"
+          test -s "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba"
+          file "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba" || true
+          ls -lh "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba"
+
+      - name: Publicar ROM
         uses: actions/upload-artifact@v4
         with:
-          name: rom-gba
-          path: "LEGADO_DE_SANTAREM_GBA_V1.0_SOURCE_limpo/*.gba"
+          name: LEGADO_DE_SANTAREM_GBA_V1_1
+          path: source_project/**/LEGADO_DE_SANTAREM_GBA_V1_1.gba
+          if-no-files-found: error

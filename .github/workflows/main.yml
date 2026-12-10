@@ -1,54 +1,49 @@
 
-# Pokemon Legado de Santarem GBA
+# POKEMON LEGADO DE SANTAREM GBA V1.5
+
 TARGET := LEGADO_DE_SANTAREM_GBA_V1_5
 
 BUILD := build
 SOURCES := src
 
-CFILES := $(foreach dir,$(SOURCES),$(wildcard $(dir)/*.c))
-OFILES := $(CFILES:%.c=$(BUILD)/%.o)
-
-DEVKITPRO ?= /opt/devkitpro
-DEVKITARM ?= $(DEVKITPRO)/devkitARM
-LIBGBA ?= $(DEVKITPRO)/libgba
-
-LIBGBA_A := $(LIBGBA)/lib/libgba.a
+DEVKITPRO := /opt/devkitpro
+DEVKITARM := $(DEVKITPRO)/devkitARM
+LIBGBA := $(DEVKITPRO)/libgba
 
 CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
 OBJCOPY := $(DEVKITARM)/bin/arm-none-eabi-objcopy
 
+LIBGBA_A := $(shell find /opt/devkitpro -name libgba.a -type f -print -quit)
+
+CFILES := $(wildcard $(SOURCES)/*.c)
+OFILES := $(patsubst $(SOURCES)/%.c,$(BUILD)/%.o,$(CFILES))
+
 ARCH := -mthumb -mthumb-interwork -mcpu=arm7tdmi -mtune=arm7tdmi
 
-CFLAGS := -g -O2 -Wall -Wextra -std=gnu11 \
- $(ARCH) -ffunction-sections -fdata-sections \
- -I$(LIBGBA)/include
+CFLAGS := -O2 -Wall -Wextra -std=gnu11 $(ARCH) -ffunction-sections -fdata-sections -I$(LIBGBA)/include
 
-LDFLAGS := -g $(ARCH) -specs=gba.specs \
- -Wl,--gc-sections
+LDFLAGS := $(ARCH) -specs=gba.specs -Wl,--gc-sections
 
 .PHONY: all clean check
 
 all: check $(TARGET).gba
 
 check:
-	@test -x "$(CC)" || \
-	(echo "ERRO: compilador ARM nao encontrado"; exit 1)
+	@test -x "$(CC)" || (echo "ERRO: compilador nao encontrado"; exit 1)
+	@test -n "$(LIBGBA_A)" || (echo "ERRO: libgba.a nao encontrada"; exit 1)
+	@test -f "$(LIBGBA_A)" || (echo "ERRO: biblioteca invalida"; exit 1)
+	@echo "LIBGBA encontrada: $(LIBGBA_A)"
 
-	@test -f "$(LIBGBA_A)" || \
-	(echo "ERRO: libgba.a nao encontrada em $(LIBGBA_A)"; exit 1)
-
-	@echo "Biblioteca GBA encontrada!"
-
-$(TARGET).gba: $(TARGET).elf
-	$(OBJCOPY) -O binary $< $@
+$(BUILD)/%.o: $(SOURCES)/%.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -c $< -o $@
 
 $(TARGET).elf: $(OFILES)
 	$(CC) $(LDFLAGS) -o $@ $^ "$(LIBGBA_A)"
 
-$(BUILD)/%.o: %.c
-	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+$(TARGET).gba: $(TARGET).elf
+	$(OBJCOPY) -O binary $< $@
 
 clean:
 	rm -rf $(BUILD) *.elf *.gba
-  
+	

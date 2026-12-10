@@ -1,3 +1,4 @@
+\
 name: Build Pokémon Legado Santarém GBA
 
 on:
@@ -14,14 +15,19 @@ jobs:
       DEVKITPRO: /opt/devkitpro
       DEVKITARM: /opt/devkitpro/devkitARM
       LIBGBA: /opt/devkitpro/libgba
+
     steps:
       - name: Checkout do projeto
         uses: actions/checkout@v4
 
-      - name: Instalar dependências GBA
+      - name: Corrigir acesso ao servidor de pacotes e instalar GBA
         run: |
+          set -eux
+          PACMAN_CONF="/opt/devkitpro/pacman/etc/pacman.conf"
+          test -f "$PACMAN_CONF"
+          sed -i '/^\[options\]/a XferCommand = /usr/bin/curl -L -A "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36" -o %o %u' "$PACMAN_CONF"
           dkp-pacman -Sy --noconfirm
-          dkp-pacman -S --noconfirm gba-dev
+          dkp-pacman -S --needed --noconfirm gba-dev
 
       - name: Preparar fontes
         run: |
@@ -36,9 +42,12 @@ jobs:
       - name: Compilar ROM
         run: |
           set -eux
+          test -x "$DEVKITARM/bin/arm-none-eabi-gcc"
+          test -f "$LIBGBA/lib/libgba.a"
           make -C "$PROJECT_DIR" clean
           make -C "$PROJECT_DIR"
           test -s "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba"
+          file "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba" || true
           ls -lh "$PROJECT_DIR/LEGADO_DE_SANTAREM_GBA_V1_1.gba"
 
       - name: Publicar ROM
